@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The True Trade | ماشین‌حساب مدیریت ریسک</title>
+<style>
+:root{color-scheme:dark;font-family:Tahoma,Arial,sans-serif;background:#101827;color:#f4f7ff}*{box-sizing:border-box}body{margin:0;padding:24px}main{width:min(100%,850px);margin:auto}header{margin-bottom:20px}h1{font-size:clamp(23px,5vw,36px)}p{line-height:1.9;color:#c3d0e0}.card{background:#192437;border:1px solid #354760;border-radius:20px;padding:22px;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px}label{display:flex;flex-direction:column;gap:8px}input,select,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #4b5c77;background:#101827;color:#fff}input{direction:ltr}button{background:#1984e7;border:0;width:100%;margin-top:20px;font-weight:bold;cursor:pointer}button:focus,input:focus,select:focus{outline:2px solid #8ccaff}dl{display:grid;grid-template-columns:1fr 1fr;gap:12px}dt,dd{margin:0;padding:9px;background:#101827;border-radius:8px}dd{direction:ltr;text-align:left;color:#9be0ff}a{color:#8ac8ff}.warning{border-right:4px solid #f59e0b;padding-right:12px}#error{color:#ffb1b1}small{color:#c3d0e0}
+</style></head>
+<body><main><header><small>THE TRUE TRADE | EDUCATIONAL TOOL</small><h1>ماشین‌حساب مدیریت ریسک ترید</h1><p>پیش از باز کردن یک معامله فرضی، حجم، مارجین و زیان تقریبی در حد ضرر را با لحاظ هزینه‌ها محاسبه کنید.</p></header>
+<form class="card" id="calc"><div class="grid">
+<label>موجودی قابل استفاده (USDT)<input id="equity" type="number" step="any" min="0.01" value="1000" required></label>
+<label>سقف ریسک (% موجودی)<input id="risk" type="number" step="any" min="0.01" max="100" value="1" required></label>
+<label>جهت معامله<select id="direction"><option value="long">خرید (Long)</option><option value="short">فروش (Short)</option></select></label>
+<label>قیمت ورود<input id="entry" type="number" step="any" min="0.00000001" value="100" required></label>
+<label>حد ضرر<input id="stop" type="number" step="any" min="0.00000001" value="98" required></label>
+<label>حد سود (اختیاری)<input id="target" type="number" step="any" min="0.00000001" value="104"></label>
+<label>اهرم فرضی<input id="leverage" type="number" step="any" min="1" max="100" value="1" required></label>
+<label>کارمزد هر سمت (%)<input id="fee" type="number" step="any" min="0" max="10" value="0.05" required></label>
+<label>لغزش خروج فرضی (%)<input id="slip" type="number" step="any" min="0" max="50" value="0.10" required></label>
+</div><button>محاسبه حجم فرضی</button><p id="error" role="alert"></p></form>
+<section class="card" aria-live="polite"><h2>نتیجه شبیه‌سازی</h2><dl id="results"></dl></section>
+<p class="warning">این ابزار فقط آموزشی است. اجرای واقعی حد ضرر تضمین نمی‌شود. گپ قیمت، لیکویید شدن، هزینه تأمین مالی و محدودیت سفارش می‌توانند زیان را تغییر دهند. ورود واقعی، اتصال حساب و ارسال سفارش ندارد.</p>
+<p>راهنمای تکمیلی: <a href="https://thetruetrade.ir/What-is-The-True-Trade-Exchange.html">آموزش ترو ترید و تفاوت بازارها</a> | <a href="https://thetruetrade.ir/risk-disclosure.html">هشدار ریسک معاملات</a></p>
+</main><script>
+function sizeTrade(v){
+ const {equity,risk,direction,entry,stop,target,leverage,fee,slip}=v;
+ const values=[equity,risk,entry,stop,leverage,fee,slip];
+ if(!values.every(Number.isFinite)||equity<=0||risk<=0||risk>100||entry<=0||stop<=0||leverage<1||leverage>100||fee<0||fee>10||slip<0||slip>50||!['long','short'].includes(direction))throw Error('مقادیر ورودی معتبر نیستند.');
+ const d=direction==='long'?1:-1; if(d*(entry-stop)<=0)throw Error('حد ضرر باید در سمت زیان معامله قرار بگیرد.');
+ if(target!==null&&(!Number.isFinite(target)||target<=0||d*(target-entry)<=0))throw Error('حد سود باید در سمت سود معامله باشد.');
+ const f=fee/100,s=slip/100,exit=stop*(1-d*s);
+ const perUnit=d*(entry-exit)+f*(entry+exit),budget=equity*risk/100;
+ const capacity=equity/(entry/leverage+f*entry);
+ const size=Math.min(budget/perUnit,capacity);
+ if(!(size>0&&Number.isFinite(size)))throw Error('حجم محاسبه‌شده نامعتبر است.');
+ const notional=size*entry,margin=notional/leverage,loss=size*perUnit,fees=size*f*(entry+exit);
+ const targetExit=target===null?null:target*(1-d*s);
+ const gain=targetExit===null?null:size*(d*(targetExit-entry)-f*(entry+targetExit));
+ return {size,notional,margin,loss,fees,budget,gain,ratio:gain===null?null:gain/loss,limited:size===capacity};
+}
+const fields=['equity','risk','direction','entry','stop','target','leverage','fee','slip'];
+function run(){const error=document.querySelector('#error'),out=document.querySelector('#results');out.replaceChildren();error.textContent='';try{
+ const v=Object.fromEntries(fields.map(k=>[k,k==='direction'?document.getElementById(k).value:document.getElementById(k).value===''?null:Number(document.getElementById(k).value)]));
+ const r=sizeTrade(v),items=[['حجم دارایی',r.size],['ارزش اسمی (USDT)',r.notional],['مارجین (USDT)',r.margin],['سقف ریسک (USDT)',r.budget],['زیان فرضی در استاپ (USDT)',r.loss],['کارمزد رفت و برگشت در استاپ (USDT)',r.fees]];
+ if(r.gain!==null)items.push(['سود خالص فرضی در تارگت (USDT)',r.gain],['نسبت سود به زیان',r.ratio]);
+ for(const [k,val] of items){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=val.toLocaleString('en-US',{maximumFractionDigits:8});out.append(dt,dd)}
+ if(r.limited)error.textContent='حجم بر اساس محدودیت مارجین کاهش یافت.';
+ }catch(e){error.textContent=e.message}}
+document.getElementById('calc').addEventListener('submit',e=>{e.preventDefault();run()});run();
+</script></body></html>
